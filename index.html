@@ -1,139 +1,495 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Novafer Studio</title>
-
-<style>
-html, body {
-  margin: 0;
-  padding: 0;
-  background: #0b0b0f;
-  height: 100%;
-  font-family: 'Segoe UI', sans-serif;
-  overflow: hidden;
-  color: #ddd;
-}
-
-/* 🎛️ Panel Studio */
-#studio-ui {
-  position: fixed;
-  top: 20px;
-  left: 20px;
-  background: rgba(20,20,30,0.75);
-  backdrop-filter: blur(10px);
-  border-radius: 14px;
-  padding: 18px 20px;
-  width: 220px;
-  z-index: 10;
-  box-shadow: 0 0 30px rgba(120,100,255,0.15);
-}
-
-#studio-ui h1 {
-  font-size: 14px;
-  letter-spacing: 4px;
-  margin: 0 0 12px;
-  text-align: center;
-  color: #cfc8ff;
-}
-
-label {
-  font-size: 11px;
-  opacity: 0.8;
-}
-
-input[type="range"] {
-  width: 100%;
-  margin: 6px 0 14px;
-}
-
-/* 🎨 Lienzo */
-canvas {
-  display: block;
-}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Nebulosa Aeterna – Novafer</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #080310;
+      height: 100%;
+      width: 100%;
+      user-select: none;
+      font-family: "Georgia", "Segoe UI", serif;
+      color: #fff8e8;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #tooltip {
+      position: absolute;
+      background: rgba(24, 8, 40, 0.82);
+      padding: 6px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s;
+      white-space: nowrap;
+      border: 1px solid rgba(255, 200, 100, 0.3);
+      color: #fff4d8;
+      box-shadow: 0 0 20px rgba(255, 160, 60, 0.15);
+    }
+    #novafer-logo {
+      position: fixed;
+      top: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      letter-spacing: 0.6em;
+      font-size: 12px;
+      color: rgba(255, 200, 120, 0.4);
+      pointer-events: none;
+      z-index: 10;
+      text-shadow: 0 0 14px rgba(255, 160, 60, 0.25);
+    }
+    #hint {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: rgba(255, 200, 140, 0.3);
+      pointer-events: none;
+      font-style: italic;
+    }
+  </style>
 </head>
-
 <body>
 
-<div id="studio-ui">
-  <h1>NOVAFER STUDIO</h1>
-
-  <label>Intensidad</label>
-  <input id="intensity" type="range" min="0.2" max="2" step="0.01" value="1">
-
-  <label>Velocidad</label>
-  <input id="speed" type="range" min="0.2" max="2" step="0.01" value="1">
-
-  <label>Complejidad</label>
-  <input id="complexity" type="range" min="1" max="8" step="1" value="4">
-</div>
-
-<canvas id="studio"></canvas>
+<canvas id="galaxia"></canvas>
+<div id="tooltip"></div>
+<div id="novafer-logo">N E B U L O S A &nbsp; A E T E R N A</div>
+<div id="hint">el cometa dorado vaga · arrastra · clic en un portal</div>
 
 <script>
-const canvas = document.getElementById("studio");
+const canvas = document.getElementById("galaxia");
 const ctx = canvas.getContext("2d");
+const tooltip = document.getElementById("tooltip");
 
-function resize(){
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+let w, h;
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const width = innerWidth;
+  const height = innerHeight;
+  canvas.style.width = width + "px";
+  canvas.style.height = height + "px";
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  w = width;
+  h = height;
 }
-window.addEventListener("resize", resize);
 resize();
+addEventListener("resize", resize);
 
-const intensity = document.getElementById("intensity");
-const speed = document.getElementById("speed");
-const complexity = document.getElementById("complexity");
+let universe = { scale: 1.1, offsetX: 0, offsetY: 0 };
+let travelTarget = null;
+let travelProgress = 0;
+let breath = 0;
+function lerp(a, b, t) { return a + (b - a) * t; }
 
-let t = 0;
-let mouse = {x:0,y:0};
+// ── Estrellas profundas ──
+const stars = [];
+for (let i = 0; i < 1600; i++) {
+  stars.push({
+    x: Math.random() * 4800 - 2400,
+    y: Math.random() * 3200 - 1600,
+    size: Math.random() < 0.12 ? Math.random() * 2.6 + 2.0 : Math.random() * 1.4 + 0.2,
+    alpha: Math.random() * 0.6 + 0.2,
+    twinkle: Math.random() * Math.PI * 2,
+    warm: Math.random() < 0.4
+  });
+}
 
-window.addEventListener("mousemove", e=>{
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
+// ── Polvo estelar dorado ──
+const dust = [];
+for (let i = 0; i < 100; i++) {
+  dust.push({
+    x: Math.random() * 1800 - 900,
+    y: Math.random() * 1400 - 700,
+    r: Math.random() * 2.5 + 0.5,
+    a: Math.random() * Math.PI * 2,
+    s: 0.0002 + Math.random() * 0.0007,
+    o: Math.random() * 0.2 + 0.04
+  });
+}
+
+// ── Nebulosas calientes ──
+const nebulae = [];
+for (let i = 0; i < 18; i++) {
+  nebulae.push({
+    x: Math.random() * 1200 - 600,
+    y: Math.random() * 1000 - 500,
+    r: 18 + Math.random() * 24,
+    a: Math.random() * Math.PI * 2,
+    s: 0.0006 + Math.random() * 0.0012,
+    o: Math.random() * 0.25 + 0.1,
+    hue: 280 + Math.random() * 50
+  });
+}
+
+// ── Estrellas fugaces ──
+const shootingStars = [];
+function spawnShootingStar() {
+  shootingStars.push({
+    x: Math.random() * w,
+    y: Math.random() * h * 0.5,
+    vx: 3 + Math.random() * 6,
+    vy: 2 + Math.random() * 3,
+    life: 0,
+    maxLife: 45 + Math.random() * 25
+  });
+}
+setInterval(() => { if (shootingStars.length < 3) spawnShootingStar(); }, 1800);
+
+// ── Núcleo estelar (corazón dorado pulsante) ──
+const core = {
+  x: 0, y: 0, r: 58, pulse: 0,
+  halo: 0
+};
+
+// ── COMETA ERRANTE — vaga en espiral dorada ──
+const wanderer = {
+  t: 0,
+  speed: 0.0022,
+  radius: 480,
+  size: 32,
+  pulse: 0,
+  trail: []
+};
+
+function wandererPos() {
+  const t = wanderer.t;
+  // Espiral de Arquímedes suavizada
+  const r = wanderer.radius * (0.4 + 0.6 * Math.abs(Math.sin(t * 0.5)));
+  return {
+    x: r * Math.cos(t * 1.3),
+    y: r * Math.sin(t * 1.3) * 0.65
+  };
+}
+
+// ── Portales en espiral dorada ──
+const portals = [
+  { name: "Corazón de Oro", type: "main", url: "", angle: 0.0, dist: 240 },
+  { name: "Memoria Eterna", type: "main", url: "", angle: 1.05, dist: 270 },
+  { name: "Canto de Fuego", type: "main", url: "", angle: 2.1, dist: 250 },
+  { name: "Despertar Cósmico", type: "main", url: "", angle: 3.14, dist: 280 },
+
+  { name: "Sueño de Estrellas", type: "secondary", url: "", angle: 0.5, dist: 400 },
+  { name: "Eco del Tiempo", type: "secondary", url: "", angle: 1.5, dist: 430 },
+  { name: "Voz del Vacío", type: "secondary", url: "", angle: 2.5, dist: 420 },
+  { name: "Luz que Queda", type: "secondary", url: "", angle: 3.6, dist: 410 },
+  { name: "Nebulosa Rosa", type: "secondary", url: "https://novafer-universe.github.io/novafer/", angle: 4.7, dist: 390 },
+  { name: "El Umbral Dorado", type: "secondary", url: "", angle: 5.5, dist: 440 },
+  { name: "Alma que Arde", type: "secondary", url: "", angle: 0.8, dist: 370 },
+  { name: "Novafer Eterno", type: "secondary", url: "", angle: 1.8, dist: 385 }
+];
+
+const specialStars = portals.map(p => {
+  const cx = Math.cos(p.angle) * p.dist;
+  const cy = Math.sin(p.angle) * p.dist * 0.72;
+  return {
+    ...p,
+    x: cx,
+    y: cy,
+    size: p.type === "main" ? 10 : 6.5,
+    pulse: Math.random() * Math.PI * 2,
+    phase: Math.random() * Math.PI * 2,
+    drift: p.type === "main" ? 7 : 12,
+    freq: 0.0003 + Math.random() * 0.0004
+  };
 });
 
-function draw(){
-  ctx.fillStyle = "rgba(10,10,15,0.25)";
-  ctx.fillRect(0,0,canvas.width,canvas.height);
+// Espiral visual que une los portales
+const spiralPortals = specialStars.map(s => ({ x: s.x, y: s.y }));
 
-  const cx = canvas.width/2;
-  const cy = canvas.height/2;
+let mouseX = 0, mouseY = 0;
+let hoveredPortal = null;
+let dragging = false, lastX, lastY;
 
-  const layers = complexity.value;
-  const amp = 120 * intensity.value;
-
-  for(let i=0;i<layers;i++){
-    const phase = t*0.01*speed.value + i;
-    ctx.beginPath();
-
-    for(let a=0;a<=Math.PI*2;a+=0.02){
-      const r =
-        amp +
-        Math.sin(a*3 + phase)*40 +
-        Math.sin(a*7 - phase)*20;
-
-      const x = cx + Math.cos(a)*(r + i*35) + (mouse.x-cx)*0.03;
-      const y = cy + Math.sin(a)*(r + i*35) + (mouse.y-cy)*0.03;
-
-      if(a===0) ctx.moveTo(x,y);
-      else ctx.lineTo(x,y);
-    }
-
-    ctx.closePath();
-    ctx.strokeStyle = `hsla(${260+i*18},80%,70%,0.35)`;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+canvas.addEventListener("mousedown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+canvas.addEventListener("mouseup", () => dragging = false);
+canvas.addEventListener("mouseleave", () => dragging = false);
+canvas.addEventListener("mousemove", e => {
+  if (dragging) {
+    universe.offsetX += e.clientX - lastX;
+    universe.offsetY += e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
   }
+  mouseX = e.clientX; mouseY = e.clientY;
+});
+canvas.addEventListener("wheel", e => {
+  universe.scale += -e.deltaY * 0.001;
+  universe.scale = Math.max(0.6, Math.min(universe.scale, 2.1));
+});
+canvas.addEventListener("click", () => {
+  if (!hoveredPortal) return;
+  travelTarget = hoveredPortal;
+  travelProgress = 0;
+});
 
-  t++;
-  requestAnimationFrame(draw);
+function toScreen(wx, wy) {
+  return {
+    x: wx * universe.scale + universe.offsetX + w / 2,
+    y: wy * universe.scale + universe.offsetY + h / 2
+  };
 }
 
-draw();
-</script>
+function animate() {
+  ctx.clearRect(0, 0, w, h);
+  breath += 0.0014;
+  const time = Date.now() * 0.00018;
+  const cx = w / 2 + universe.offsetX;
+  const cy = h / 2 + universe.offsetY;
 
+  // Fondo nebulosa violeta-dorada
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.9);
+  bg.addColorStop(0, "rgba(60, 25, 80, 0.4)");
+  bg.addColorStop(0.3, "rgba(30, 12, 50, 0.3)");
+  bg.addColorStop(0.65, "rgba(12, 6, 28, 0.2)");
+  bg.addColorStop(1, "rgba(4, 2, 12, 0)");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Núcleo aeterno — bruma central dorada
+  const corePulse = Math.sin(time * 1.2) * 100;
+  const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 700 + corePulse);
+  coreGrad.addColorStop(0, "rgba(255, 200, 80, 0.14)");
+  coreGrad.addColorStop(0.2, "rgba(220, 140, 40, 0.16)");
+  coreGrad.addColorStop(0.45, "rgba(140, 60, 20, 0.2)");
+  coreGrad.addColorStop(0.7, "rgba(60, 20, 10, 0.1)");
+  coreGrad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = coreGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Anillos de energía cálida
+  for (let i = 0; i < 6; i++) {
+    const ring = ctx.createRadialGradient(cx, cy, 100 + i * 65, cx, cy, 260 + i * 90);
+    ring.addColorStop(0, "rgba(255, 180, 60, 0.04)");
+    ring.addColorStop(0.5, "rgba(200, 100, 30, 0.06)");
+    ring.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = ring;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 380 + i * 85 + Math.sin(breath + i * 0.8) * 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Nebulosas
+  nebulae.forEach(n => {
+    n.a += n.s;
+    const px = (Math.cos(n.a) * 120 + n.x) * universe.scale + universe.offsetX + w / 2;
+    const py = (Math.sin(n.a) * 100 + n.y) * universe.scale + universe.offsetY + h / 2;
+    const g = ctx.createRadialGradient(px, py, 0, px, py, n.r * universe.scale * 3);
+    g.addColorStop(0, `hsla(${n.hue}, 65%, 65%, ${n.o})`);
+    g.addColorStop(0.5, `hsla(${n.hue + 20}, 55%, 45%, ${n.o * 0.3})`);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, n.r * universe.scale * 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Estrellas
+  stars.forEach(s => {
+    s.twinkle += 0.007;
+    const flick = Math.sin(s.twinkle) * 0.2;
+    const x = s.x * universe.scale + universe.offsetX + w / 2;
+    const y = s.y * universe.scale + universe.offsetY + h / 2;
+    const r = (s.size + flick) * universe.scale;
+    const a = Math.min(1, s.alpha + flick);
+    const col = s.warm
+      ? `rgba(255, 220, 160, ${a})`
+      : `rgba(240, 245, 255, ${a * 0.85})`;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Polvo dorado
+  dust.forEach(d => {
+    d.a += d.s;
+    const px = (d.x + Math.cos(d.a) * 50) * universe.scale + universe.offsetX + w / 2;
+    const py = (d.y + Math.sin(d.a) * 35) * universe.scale + universe.offsetY + h / 2;
+    ctx.fillStyle = `rgba(255, 200, 100, ${d.o})`;
+    ctx.beginPath();
+    ctx.arc(px, py, d.r * universe.scale, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Espiral de constelación (une los portales)
+  ctx.beginPath();
+  spiralPortals.forEach((p, i) => {
+    const s = toScreen(p.x, p.y);
+    if (i === 0) ctx.moveTo(s.x, s.y);
+    else {
+      // Curva suave entre portales
+      const prev = spiralPortals[i - 1];
+      const prevS = toScreen(prev.x, prev.y);
+      const cpX = (prevS.x + s.x) / 2 + Math.sin(breath + i) * 20;
+      const cpY = (prevS.y + s.y) / 2 + Math.cos(breath + i) * 20;
+      ctx.quadraticCurveTo(cpX, cpY, s.x, s.y);
+    }
+  });
+  ctx.strokeStyle = "rgba(255, 180, 80, 0.1)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Cometa errante — actualizar posición
+  wanderer.t += wanderer.speed;
+  wanderer.pulse += 0.022;
+  const wp = wandererPos();
+  wanderer.trail.push({ x: wp.x, y: wp.y, a: 1 });
+  if (wanderer.trail.length > 60) wanderer.trail.shift();
+  wanderer.trail.forEach((pt, i) => {
+    pt.a *= 0.96;
+    const s = toScreen(pt.x, pt.y);
+    const tr = (wanderer.size * 0.4 + i * 0.18) * universe.scale * pt.a;
+    const tg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, tr * 2.5);
+    tg.addColorStop(0, `rgba(255, 220, 120, ${pt.a * 0.4})`);
+    tg.addColorStop(0.5, `rgba(255, 160, 60, ${pt.a * 0.25})`);
+    tg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, tr * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  const ws = toScreen(wp.x, wp.y);
+  const wr = (wanderer.size + Math.sin(wanderer.pulse) * 6) * universe.scale;
+  const wGlow = ctx.createRadialGradient(ws.x, ws.y, 0, ws.x, ws.y, wr * 4.5);
+  wGlow.addColorStop(0, "rgba(255, 255, 220, 0.95)");
+  wGlow.addColorStop(0.15, "rgba(255, 220, 100, 0.8)");
+  wGlow.addColorStop(0.4, "rgba(255, 160, 40, 0.45)");
+  wGlow.addColorStop(0.7, "rgba(200, 80, 20, 0.15)");
+  wGlow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = wGlow;
+  ctx.beginPath();
+  ctx.arc(ws.x, ws.y, wr * 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  const wCore = ctx.createRadialGradient(ws.x, ws.y, 0, ws.x, ws.y, wr);
+  wCore.addColorStop(0, "rgba(255, 255, 240, 1)");
+  wCore.addColorStop(0.35, "rgba(255, 220, 120, 0.95)");
+  wCore.addColorStop(0.7, "rgba(255, 140, 40, 0.8)");
+  wCore.addColorStop(1, "rgba(180, 60, 10, 0.6)");
+  ctx.fillStyle = wCore;
+  ctx.beginPath();
+  ctx.arc(ws.x, ws.y, wr, 0, Math.PI * 2);
+  ctx.fill();
+  // Cola del cometa
+  ctx.strokeStyle = "rgba(255, 200, 80, 0.2)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(ws.x, ws.y, wr * 2, wanderer.t * 1.5 + Math.PI, wanderer.t * 1.5 + Math.PI * 2.2);
+  ctx.stroke();
+
+  // Núcleo estelar (corazón dorado central)
+  core.pulse += 0.015;
+  core.halo += 0.01;
+  const cs = toScreen(core.x, core.y);
+  const cr = (core.r + Math.sin(core.pulse) * 5) * universe.scale;
+  const coreHalo = ctx.createRadialGradient(cs.x, cs.y, cr * 0.4, cs.x, cs.y, cr * 4);
+  coreHalo.addColorStop(0, "rgba(255, 220, 120, 0.25)");
+  coreHalo.addColorStop(0.35, "rgba(220, 140, 40, 0.15)");
+  coreHalo.addColorStop(0.7, "rgba(120, 50, 15, 0.08)");
+  coreHalo.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = coreHalo;
+  ctx.beginPath();
+  ctx.arc(cs.x, cs.y, cr * 4, 0, Math.PI * 2);
+  ctx.fill();
+  const coreBody = ctx.createRadialGradient(cs.x - cr * 0.25, cs.y - cr * 0.25, 0, cs.x, cs.y, cr);
+  coreBody.addColorStop(0, "rgba(255, 240, 200, 0.95)");
+  coreBody.addColorStop(0.4, "rgba(255, 180, 60, 0.85)");
+  coreBody.addColorStop(0.75, "rgba(180, 80, 20, 0.8)");
+  coreBody.addColorStop(1, "rgba(80, 30, 10, 0.9)");
+  ctx.fillStyle = coreBody;
+  ctx.beginPath();
+  ctx.arc(cs.x, cs.y, cr, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Estrellas fugaces
+  for (let i = shootingStars.length - 1; i >= 0; i--) {
+    const s = shootingStars[i];
+    s.x += s.vx; s.y += s.vy; s.life++;
+    const alpha = 1 - s.life / s.maxLife;
+    ctx.strokeStyle = `rgba(255, 200, 100, ${alpha * 0.8})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(s.x - s.vx * 5, s.y - s.vy * 5);
+    ctx.stroke();
+    if (s.life > s.maxLife) shootingStars.splice(i, 1);
+  }
+
+  // Portales
+  hoveredPortal = null;
+  specialStars.forEach(s => {
+    s.pulse += 0.032;
+    s.phase += s.freq;
+    const wx = s.x + Math.sin(s.phase) * s.drift;
+    const wy = s.y + Math.cos(s.phase * 0.75) * s.drift;
+    const pos = toScreen(wx, wy);
+    const r = (s.size + Math.sin(s.pulse) * 2.5 + 2) * universe.scale;
+    const colors = s.type === "main"
+      ? ["rgba(255, 220, 120, 1)", "rgba(200, 100, 20, 0.5)"]
+      : ["rgba(255, 200, 140, 0.9)", "rgba(160, 80, 15, 0.4)"];
+    const glow = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, r * 3.2);
+    glow.addColorStop(0, colors[0]);
+    glow.addColorStop(0.55, colors[1]);
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, r * 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = s.type === "main" ? "#fff8e0" : "rgba(255, 240, 220, 0.92)";
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    if (Math.hypot(mouseX - pos.x, mouseY - pos.y) < r + 8) {
+      hoveredPortal = { ...s, x: wx, y: wy };
+    }
+  });
+
+  canvas.style.cursor = hoveredPortal ? "pointer" : "grab";
+  if (hoveredPortal) {
+    tooltip.style.opacity = 1;
+    tooltip.textContent = hoveredPortal.name;
+    tooltip.style.left = (mouseX + 14) + "px";
+    tooltip.style.top = (mouseY + 14) + "px";
+  } else {
+    tooltip.style.opacity = 0;
+  }
+
+  // Viaje al portal
+  if (travelTarget) {
+    travelProgress += 0.02;
+    universe.scale = lerp(universe.scale, 1.8, travelProgress);
+    universe.offsetX = lerp(universe.offsetX, -travelTarget.x * universe.scale, travelProgress);
+    universe.offsetY = lerp(universe.offsetY, -travelTarget.y * universe.scale, travelProgress);
+    if (travelProgress >= 1) {
+      const { url, name } = travelTarget;
+      travelTarget = null;
+      if (url) window.open(url, "_blank");
+      else alert("✨ Has cruzado el umbral hacia:\n" + name);
+    }
+  }
+
+  const vignette = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.15, w / 2, h / 2, Math.max(w, h) * 0.75);
+  vignette.addColorStop(0, "rgba(0,0,0,0)");
+  vignette.addColorStop(1, "rgba(20, 5, 0, 0.4)");
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, w, h);
+
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
 </body>
 </html>
